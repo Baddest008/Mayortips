@@ -1,0 +1,131 @@
+import streamlit as st
+import requests
+from datetime import date
+
+# --------------------
+# CONFIG
+# --------------------
+API_KEY = "ccb101e7d51d4c419a56d9bff45d79a0"
+BASE_URL = "https://v3.football.api-sports.io/"
+
+HEADERS = {
+    "x-apisports-key": API_KEY
+}
+
+# --------------------
+# PAGE SETTINGS
+# --------------------
+st.set_page_config(page_title="Smart Football Stats", layout="wide")
+
+st.markdown("""
+    <style>
+        body {background-color:#0b0c10; color:white;}
+        .title {font-size:36px; font-weight:bold; color:#1da1f2; text-align:center;}
+        .match-card {
+            background:#1f2833; padding:20px; border-radius:10px; margin:10px 0;
+            box-shadow: 0px 2px 10px rgba(0,0,0,0.4);
+        }
+        .stat {margin:5px 0; font-size:16px;}
+        .stats-box {margin-top:10px; display:flex; flex-wrap:wrap; gap:15px;}
+    </style>
+""", unsafe_allow_html=True)
+
+st.markdown('<div class="title">⚽ Smart Football Stats</div>', unsafe_allow_html=True)
+
+# --------------------
+# SIDEBAR FILTERS
+# --------------------
+st.sidebar.header("Filters")
+
+# Pick date (default today)
+match_date = st.sidebar.date_input("Select Date", date.today())
+
+# Choose league (ID is optional – fallback all leagues)
+league_id = st.sidebar.text_input("League ID (optional)", "")
+
+# Choose market filter
+market = st.sidebar.selectbox(
+    "Choose Market to Filter",
+    ["BTTS", "O1.5", "O2.5", "1st Half O1.5", "Corners O8.5", "Cards"]
+)
+
+# Threshold slider
+threshold = st.sidebar.slider(
+    "Minimum % / Value Required",
+    min_value=0, max_value=100, value=75
+)
+
+# --------------------
+# API REQUEST
+# --------------------
+params = {"date": match_date.strftime("%Y-%m-%d")}
+if league_id.strip():
+    params["league"] = league_id
+
+url = BASE_URL + "fixtures"
+res = requests.get(url, headers=HEADERS, params=params)
+
+if res.status_code != 200:
+    st.error("❌ Could not fetch matches. Check API or quota.")
+    st.stop()
+
+data = res.json().get("response", [])
+
+if not data:
+    st.warning("No matches found for this date.")
+    st.stop()
+
+# --------------------
+# DISPLAY MATCHES
+# --------------------
+for match in data:
+    home = match["teams"]["home"]["name"]
+    away = match["teams"]["away"]["name"]
+    home_logo = match["teams"]["home"]["logo"]
+    away_logo = match["teams"]["away"]["logo"]
+
+    # 🔥 Dummy probabilities (replace with real stats API if available)
+    btts = 70
+    o15 = 85
+    o25 = 65
+    fh15 = 55
+    corners = 78
+    cards = 32
+
+    # Map filter to value
+    if market == "BTTS":
+        value = btts
+    elif market == "O1.5":
+        value = o15
+    elif market == "O2.5":
+        value = o25
+    elif market == "1st Half O1.5":
+        value = fh15
+    elif market == "Corners O8.5":
+        value = corners
+    elif market == "Cards":
+        value = cards
+
+    # Show only if it passes filter
+    if value >= threshold:
+        st.markdown(f"""
+        <div class="match-card">
+            <div style="display:flex; align-items:center; justify-content:space-between;">
+                <div style="text-align:center;">
+                    <img src="{home_logo}" width="50"><br>{home}
+                </div>
+                <div style="font-size:20px; font-weight:bold; color:#1da1f2;">VS</div>
+                <div style="text-align:center;">
+                    <img src="{away_logo}" width="50"><br>{away}
+                </div>
+            </div>
+            <div class="stats-box">
+                <div class="stat">🔥 BTTS: {btts}%</div>
+                <div class="stat">⚽ O1.5: {o15}%</div>
+                <div class="stat">⚽ O2.5: {o25}%</div>
+                <div class="stat">⏱️ 1st Half O1.5: {fh15}%</div>
+                <div class="stat">🎯 Corners O8.5: {corners}%</div>
+                <div class="stat">🟨 Avg Cards: {cards}</div>
+            </div>
+        </div>
+        """, unsafe_allow_html=True)
